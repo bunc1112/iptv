@@ -13,3 +13,4 @@
 # OkHttp
 -dontwarn okhttp3.**
 -dontwarn okio.**
+# Signed builds: KEYSTORE_* secrets set 2026-11-29
