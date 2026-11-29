@@ -27,7 +27,7 @@ fun SplashScreen() {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Image(
                 painter = painterResource(R.drawable.bunc_wordmark),
-                contentDescription = "Bunc",
+                contentDescription = "BIPtv",
                 modifier = Modifier.width(220.dp)
             )
             Box(Modifier.height(28.dp))

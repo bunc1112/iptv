@@ -88,7 +88,7 @@ fun LoginScreen(
         ) {
             Image(
                 painter = painterResource(R.drawable.bunc_wordmark),
-                contentDescription = "Bunc",
+                contentDescription = "BIPtv",
                 modifier = Modifier.width(180.dp).padding(bottom = 24.dp)
             )
 

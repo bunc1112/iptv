@@ -86,9 +86,9 @@ object Updater {
     /** Download the release and open the system installer. */
     suspend fun downloadAndInstall(context: Context, release: Release) {
         val app = context.applicationContext
-        // Android 8+: the user must allow Bunc to install apps once.
+        // Android 8+: the user must allow BIPtv to install apps once.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !app.packageManager.canRequestPackageInstalls()) {
-            state = State.Failed("Allow Bunc to install updates, then choose Update again.")
+            state = State.Failed("Allow BIPtv to install updates, then choose Update again.")
             val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { app.startActivity(i) }
@@ -117,7 +117,7 @@ object Updater {
     private suspend fun download(context: Context, release: Release): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val out = File(dir, "Bunc-${release.name}.apk")
+        val out = File(dir, "BIPtv-${release.name}.apk")
         val req = Request.Builder().url(release.apkUrl).build()
         ApiClient.okHttp().newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")

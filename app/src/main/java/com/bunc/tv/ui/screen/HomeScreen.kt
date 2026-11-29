@@ -182,7 +182,7 @@ private fun TopBar(
     ) {
         Image(
             painter = painterResource(R.drawable.bunc_wordmark),
-            contentDescription = "Bunc",
+            contentDescription = "BIPtv",
             modifier = Modifier.height(28.dp)
         )
         Spacer(Modifier.width(14.dp))

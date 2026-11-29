@@ -52,7 +52,7 @@ fun ProfilesScreen(
         ) {
             Image(
                 painter = painterResource(R.drawable.bunc_wordmark),
-                contentDescription = "Bunc",
+                contentDescription = "BIPtv",
                 modifier = Modifier.width(170.dp).padding(bottom = 10.dp)
             )
             Text(

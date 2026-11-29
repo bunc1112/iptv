@@ -1,4 +1,4 @@
-name: Build Bunc APK
+name: Build BIPtv
 
 on:
   push:
@@ -62,22 +62,22 @@ jobs:
             ./gradlew --no-daemon assembleDebug
             SRC=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
           fi
-          cp "$SRC" "Bunc-1.0.${{ github.run_number }}.apk"
-          echo "APK_FILE=Bunc-1.0.${{ github.run_number }}.apk" >> "$GITHUB_ENV"
+          cp "$SRC" "BIPtv-1.0.${{ github.run_number }}.apk"
+          echo "APK_FILE=BIPtv-1.0.${{ github.run_number }}.apk" >> "$GITHUB_ENV"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Bunc-APK
+          name: BIPtv-APK
           path: ${{ env.APK_FILE }}
 
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v1.0.${{ github.run_number }}"
-          name: "Bunc 1.0.${{ github.run_number }}"
+          name: "BIPtv 1.0.${{ github.run_number }}"
           body: |
-            Automatic build of Bunc from commit ${{ github.sha }}.
+            Automatic build of BIPtv from commit ${{ github.sha }}.
             Download the APK below and sideload it (enable "unknown sources").
           files: ${{ env.APK_FILE }}
           make_latest: true
@@ -108,7 +108,7 @@ jobs:
         with:
           tag_name: "v1.0.${{ github.run_number }}"
           files: |
-            desktop/dist/Bunc-Setup-*.exe
-            desktop/dist/Bunc-Setup-*.exe.blockmap
+            desktop/dist/BIPtv-Setup-*.exe
+            desktop/dist/BIPtv-Setup-*.exe.blockmap
             desktop/dist/latest.yml
           fail_on_unmatched_files: true

@@ -54,14 +54,14 @@ fun UpdateDialog() {
                     }
                 }
                 is Updater.State.UpToDate -> {
-                    Title("Bunc is up to date")
+                    Title("BIPtv is up to date")
                     Text("You have the newest version (${Updater.currentVersion}).", color = BuncTextDim)
                     Spacer(Modifier.height(18.dp))
                     DialogButton("OK", primary, gold = true) { Updater.dismiss() }
                 }
                 is Updater.State.Available -> {
                     Title("Update available")
-                    Text("Bunc ${st.release.name} is ready (you have ${Updater.currentVersion}).", color = BuncText)
+                    Text("BIPtv ${st.release.name} is ready (you have ${Updater.currentVersion}).", color = BuncText)
                     if (st.release.notes.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
                         Text(

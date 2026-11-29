@@ -1,6 +1,9 @@
-// Bunc for Windows — main process: window, network requests, keep-awake, updates.
+// BIPtv for Windows — main process: window, network requests, keep-awake, updates.
 const { app, BrowserWindow, ipcMain, net, session, shell, powerSaveBlocker } = require('electron');
 const path = require('path');
+
+// Keep using the original data folder so saved profiles survive the rename to BIPtv.
+app.setPath('userData', path.join(app.getPath('appData'), 'Bunc'));
 
 let win = null;
 let defaultUA = '';
@@ -13,7 +16,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 600,
     backgroundColor: '#0A1130',
-    title: 'Bunc',
+    title: 'BIPtv',
     icon: path.join(__dirname, 'src', 'img', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {

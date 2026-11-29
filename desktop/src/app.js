@@ -1,4 +1,4 @@
-/* Bunc for Windows — renderer (UI, IPTV data, player). */
+/* BIPtv for Windows — renderer (UI, IPTV data, player). */
 'use strict';
 
 /* ================= Utilities ================= */
@@ -195,7 +195,7 @@ async function loginXtream(hostRaw, user, pass, name) {
       notes.push(`${label} playlist: ${e.message}`);
     }
   }
-  throw new Error('The server refused every connection type Bunc tried. Check the server address with your provider.\n' + notes.join(' · '));
+  throw new Error('The server refused every connection type BIPtv tried. Check the server address with your provider.\n' + notes.join(' · '));
 }
 
 async function loginM3u(url, name) {
@@ -353,7 +353,7 @@ const app = $('#app');
 let viewToken = 0; // stale async results must not draw over a newer view
 function show(...nodes) { viewToken++; app.replaceChildren(...nodes); }
 
-function logo() { return el('img', { class: 'logo', src: 'img/wordmark.png', alt: 'Bunc' }); }
+function logo() { return el('img', { class: 'logo', src: 'img/wordmark.png', alt: 'BIPtv' }); }
 
 /* ---------- Profiles ---------- */
 function viewProfiles(msg) {
@@ -436,7 +436,7 @@ function viewHome() {
   const sidebar = el('div', { class: 'sidebar' });
   const main = el('div', { class: 'content' });
   const header = el('div', { class: 'header' },
-    el('img', { class: 'wm', src: 'img/wordmark.png', alt: 'Bunc' }), tabs, el('span', { class: 'grow' }), search,
+    el('img', { class: 'wm', src: 'img/wordmark.png', alt: 'BIPtv' }), tabs, el('span', { class: 'grow' }), search,
     hasEpg() ? el('button', { class: 'icon-btn', title: 'TV Guide', onclick: () => openGuide() }, '📅 Guide') : null,
     el('button', { class: 'icon-btn', title: 'Settings', onclick: viewSettings }, '⚙'),
     el('button', { class: 'icon-btn', title: 'Switch profile', onclick: () => { S.account = null; viewProfiles(); } }, '👤'));
@@ -895,7 +895,7 @@ window.bunc.onUpdate((s) => {
     banner.replaceChildren(el('span', {}, `Downloading update${s.version ? ' ' + s.version : ''}… ${Math.round(s.percent || 0)}%`));
     banner.classList.remove('hidden');
   } else if (s.state === 'ready') {
-    banner.replaceChildren(el('span', {}, `Bunc ${s.version} is ready.`),
+    banner.replaceChildren(el('span', {}, `BIPtv ${s.version} is ready.`),
       el('button', { class: 'btn gold small', onclick: () => window.bunc.installUpdate() }, 'Restart & update'),
       el('button', { class: 'btn small', onclick: () => banner.classList.add('hidden') }, 'Later'));
     banner.classList.remove('hidden');

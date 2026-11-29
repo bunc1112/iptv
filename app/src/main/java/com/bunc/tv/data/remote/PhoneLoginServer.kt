@@ -104,7 +104,7 @@ class PhoneLoginServer(private val onLogin: (PhoneLogin) -> Unit) {
                         pass = form["pass"].orEmpty(),
                         m3u = form["m3u"].orEmpty().trim()
                     )
-                    respond(s, 200, page("<b>Sent!</b><br>Look at your TV — Bunc is connecting."))
+                    respond(s, 200, page("<b>Sent!</b><br>Look at your TV — BIPtv is connecting."))
                     main.post { onLogin(login) }
                 } else if (method == "GET" && path == "/") {
                     if (query["t"] != token) {
@@ -174,12 +174,12 @@ class PhoneLoginServer(private val onLogin: (PhoneLogin) -> Unit) {
         </style>"""
 
     private fun page(msg: String) =
-        "<!doctype html><html><head><meta charset=utf-8><title>Bunc</title>$style</head>" +
-            "<body><div class=w><h1>Bunc</h1><div class=m>$msg</div></div></body></html>"
+        "<!doctype html><html><head><meta charset=utf-8><title>BIPtv</title>$style</head>" +
+            "<body><div class=w><h1>BIPtv</h1><div class=m>$msg</div></div></body></html>"
 
-    private fun formPage() = """<!doctype html><html><head><meta charset=utf-8><title>Bunc login</title>$style</head>
+    private fun formPage() = """<!doctype html><html><head><meta charset=utf-8><title>BIPtv login</title>$style</head>
 <body><div class=w>
-<h1>Bunc</h1><p>Type your login here — it will appear on the TV.</p>
+<h1>BIPtv</h1><p>Type your login here — it will appear on the TV.</p>
 <form method=post action="/submit">
 <input type=hidden name=t value="$token">
 <div class=tabs>

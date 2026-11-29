@@ -1,10 +1,10 @@
 {
   "name": "bunc",
-  "productName": "Bunc",
+  "productName": "BIPtv",
   "version": "1.0.0",
-  "description": "Bunc IPTV player for Windows",
+  "description": "BIPtv player for Windows",
   "main": "main.js",
-  "author": "Bunc",
+  "author": "BIPtv",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
@@ -22,8 +22,8 @@
   },
   "build": {
     "appId": "com.bunc.desktop",
-    "productName": "Bunc",
-    "artifactName": "Bunc-Setup-${version}.${ext}",
+    "productName": "BIPtv",
+    "artifactName": "BIPtv-Setup-${version}.${ext}",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -50,7 +50,7 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Bunc"
+      "shortcutName": "BIPtv"
     },
     "publish": [
       {

@@ -134,7 +134,7 @@ object Repository {
             ApiClient.accountUserAgent = null
             Result.failure(
                 IllegalStateException(
-                    "The server refused every connection type Bunc tried. Check the server address with your provider.\n" +
+                    "The server refused every connection type BIPtv tried. Check the server address with your provider.\n" +
                         notes.joinToString(" · ")
                 )
             )

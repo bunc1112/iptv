@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bunc</string>
+    <string name="app_name">BIPtv</string>
 
     <!-- Login -->
     <string name="login_xtream">Xtream Login</string>
