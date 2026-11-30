@@ -4,7 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -24,6 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,6 +45,7 @@ import com.bunc.tv.ui.theme.BuncTextDim
  * A focusable poster/channel tile. Scales up and shows a gold border when focused,
  * so the cursor is always obvious on a TV remote.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ContentCard(
     title: String,
@@ -47,16 +54,44 @@ fun ContentCard(
     modifier: Modifier = Modifier,
     posterAspect: Float = 2f / 3f,
     fitImage: Boolean = false,
-    subtitle: String? = null
+    subtitle: String? = null,
+    /** Hold OK / press Menu on a remote, or long-press on a touch screen. */
+    onLongClick: (() -> Unit)? = null,
+    isFavorite: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
+    // Remote OK is handled here so "hold OK" is reliable on every TV box:
+    // a short press plays, holding it (key repeat) triggers onLongClick once.
+    var okDown by remember { mutableStateOf(false) }
+    var longFired by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "cardScale")
 
     Column(
         modifier = modifier
             .padding(8.dp)
             .scale(scale)
-            .clickable { onClick() }
+            .onPreviewKeyEvent { e ->
+                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                when {
+                    e.key == Key.Menu && onLongClick != null -> {
+                        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onLongClick()
+                        true
+                    }
+                    !ok -> false
+                    e.type == KeyEventType.KeyDown -> {
+                        if (e.nativeKeyEvent.repeatCount == 0) { okDown = true; longFired = false }
+                        else if (okDown && !longFired && onLongClick != null) { longFired = true; onLongClick() }
+                        true
+                    }
+                    e.type == KeyEventType.KeyUp -> {
+                        if (okDown && !longFired) onClick()
+                        okDown = false; longFired = false
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .onFocusChangedCompat { focused = it }
     ) {
         Box(
@@ -85,6 +120,19 @@ fun ContentCard(
                     fontWeight = FontWeight.Bold,
                     fontSize = 28.sp,
                     textAlign = TextAlign.Center
+                )
+            }
+            if (isFavorite) {
+                Text(
+                    text = "★",
+                    color = BuncGold,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .background(Color(0xAA000000), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
                 )
             }
         }

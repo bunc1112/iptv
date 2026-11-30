@@ -279,7 +279,7 @@ function movieUrl(item) {
 function episodeUrl(ep) {
   const a = S.account; return `${a.host}/series/${enc(a.user)}/${enc(a.pass)}/${ep.id}.${ep.ext || 'mp4'}`;
 }
-const liveItem = (c) => ({ title: c.name, url: liveUrl(c), streamId: isM3u() ? null : c.id, logo: c.logo });
+const liveItem = (c) => ({ title: c.name, url: liveUrl(c), streamId: isM3u() ? null : c.id, logo: c.logo, content: c });
 
 /* ================= EPG ================= */
 const epgNow = new Map();   // id -> {until, list}
@@ -333,6 +333,37 @@ async function fullEpg(id) {
   }
   epgFull.set(id, { until: now + 30 * 60e3, list });
   return list.filter((p) => p.end > now);
+}
+
+/* ================= Favorites ================= */
+const FAV = '__favorites__';
+const favKey = () => `fav.${S.account.id}`;
+const favKeyOf = (c) => `${c.section}:${c.id}`;
+const favs = {
+  all: () => store.get(favKey(), []),
+  list: (sec) => favs.all().filter((c) => c.section === sec),
+  has: (c) => favs.all().some((f) => favKeyOf(f) === favKeyOf(c)),
+  /** Adds or removes; returns true if it is now a favorite. */
+  toggle(c) {
+    const list = favs.all(); const i = list.findIndex((f) => favKeyOf(f) === favKeyOf(c));
+    if (i >= 0) list.splice(i, 1);
+    else list.push({ id: c.id, section: c.section, name: c.name, logo: c.logo || null, ext: c.ext || null, url: c.url || null, group: c.group || null });
+    store.set(favKey(), list);
+    return i < 0;
+  }
+};
+let toastTimer = null;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 2200);
+}
+/** Toggle + feedback; refreshes the Favorites folder if it is open. */
+function toggleFav(c) {
+  const added = favs.toggle(c);
+  toast(added ? `★ Added to Favorites: ${c.name}` : `Removed from Favorites: ${c.name}`);
+  document.querySelectorAll(`.card[data-key="${CSS.escape(favKeyOf(c))}"] .fav`).forEach((b) => { b.classList.toggle('on', added); b.textContent = added ? '★' : '☆'; });
+  if (homeEls && S.category === FAV && S.section === c.section && !S.query.trim() && app.contains(homeEls.main)) loadContent();
+  return added;
 }
 
 /* ================= Folder order ================= */
@@ -468,10 +499,10 @@ async function loadSection() {
     sidebar.replaceChildren(); main.replaceChildren(el('div', { class: 'empty' }, friendly(e))); return;
   }
   if (tok !== viewToken || sec !== S.section) return;
-  const all = [{ id: '', name: 'All' }, ...cats];
-  if (!all.some((c) => c.id === S.category)) S.category = cats[0] ? cats[0].id : '';
+  const all = [{ id: FAV, name: '★ Favorites' }, { id: '', name: 'All' }, ...cats];
+  if (!all.some((c) => c.id === S.category)) S.category = favs.list(sec).length || !cats.length ? FAV : cats[0].id;
   sidebar.replaceChildren(...all.map((c) => el('button', {
-    class: 'cat' + (c.id === S.category ? ' on' : ''), title: c.name, 'data-id': c.id,
+    class: 'cat' + (c.id === S.category ? ' on' : '') + (c.id === FAV ? ' favcat' : ''), title: c.name, 'data-id': c.id,
     onclick: (ev) => { S.category = c.id; for (const b of sidebar.children) b.classList.toggle('on', b === ev.currentTarget); loadContent(); }
   }, c.name)));
   loadContent();
@@ -480,6 +511,12 @@ async function loadSection() {
 async function loadContent() {
   const { main } = homeEls; const tok = viewToken; const sec = S.section, cat = S.category;
   main.replaceChildren(el('div', { class: 'spinner' }));
+  if (cat === FAV) {
+    const items = favs.list(sec);
+    main.replaceChildren(items.length ? grid(items, sec, (c) => openItem(c, items))
+      : el('div', { class: 'empty' }, 'No favorites yet. Click the ☆ on any channel, movie or series (or right-click it) to add it here.'));
+    return;
+  }
   let items;
   try { items = await content(sec, cat); } catch (e) {
     if (tok === viewToken && sec === S.section && cat === S.category) main.replaceChildren(el('div', { class: 'empty' }, friendly(e)));
@@ -502,7 +539,7 @@ function openItem(c, list) {
     const live = list.filter((x) => x.section === 'LIVE');
     openPlayer(live.map(liveItem), Math.max(0, live.indexOf(c)), true);
   } else if (c.section === 'MOVIES') {
-    openPlayer([{ title: c.name, url: movieUrl(c) }], 0, false);
+    openPlayer([{ title: c.name, url: movieUrl(c), content: c }], 0, false);
   } else {
     viewEpisodes(c);
   }
@@ -528,10 +565,15 @@ function grid(items, sec, onClick) {
       const art = el('div', { class: 'art' });
       if (c.logo) {
         const img = el('img', { src: c.logo, loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' });
-        img.onerror = () => art.replaceChildren(el('span', { class: 'ph' }, (c.name || '?').slice(0, 2).toUpperCase()));
+        img.onerror = () => img.replaceWith(el('span', { class: 'ph' }, (c.name || '?').slice(0, 2).toUpperCase()));
         art.append(img);
       } else art.append(el('span', { class: 'ph' }, (c.name || '?').slice(0, 2).toUpperCase()));
-      const card = el('div', { class: 'card', tabindex: 0, title: c.name, onclick: () => onClick(c), onkeydown: (e) => { if (e.key === 'Enter') onClick(c); } },
+      const isFav = favs.has(c);
+      art.append(el('button', { class: 'fav' + (isFav ? ' on' : ''), title: 'Add to / remove from Favorites',
+        onclick: (e) => { e.stopPropagation(); toggleFav(c); } }, isFav ? '★' : '☆'));
+      const card = el('div', { class: 'card', tabindex: 0, title: c.name, 'data-key': favKeyOf(c), onclick: () => onClick(c),
+        oncontextmenu: (e) => { e.preventDefault(); toggleFav(c); },
+        onkeydown: (e) => { if (e.key === 'Enter') onClick(c); else if (e.key === 's' || e.key === 'S') toggleFav(c); } },
         art, el('div', { class: 't' }, c.name), showNow ? el('div', { class: 'now' }) : null);
       if (showNow) { card.dataset.sid = c.id; nowObs.observe(card); }
       frag.append(card);
@@ -731,6 +773,7 @@ function openPlayer(items, index, live) {
     b.classList.toggle('hidden', !live || ((a === 'prev' || a === 'next') && items.length < 2) || (a === 'guide' && !hasEpg()));
   });
   P.video.controls = !live;
+  updateFavBtn();
   window.bunc.keepAwake(true);
   start();
   showInfo();
@@ -820,11 +863,21 @@ V.addEventListener('waiting', () => P.spin.classList.remove('hidden'));
 V.addEventListener('ended', () => { if (P.live) reconnect(); });
 V.addEventListener('error', () => reconnect());
 
+function updateFavBtn() {
+  const b = P.bar.querySelector('[data-act=fav]'); const c = P.items[P.index] && P.items[P.index].content;
+  b.classList.toggle('hidden', !c);
+  if (c) b.textContent = favs.has(c) ? '★ Favorite' : '☆ Favorite';
+}
+function toggleFavPlaying() {
+  const c = P.items[P.index] && P.items[P.index].content;
+  if (c) { toggleFav(c); updateFavBtn(); }
+}
+
 function zap(d) {
   if (!P.live || P.items.length < 2) return;
   P.index = (P.index + d + P.items.length) % P.items.length;
   P.attempts = 0; clearTimeout(P.retryTimer); P.retryTimer = null; setStatus('');
-  start(); showInfo();
+  start(); showInfo(); updateFavBtn();
 }
 
 async function showInfo() {
@@ -838,7 +891,7 @@ async function showInfo() {
       el('span', { class: 'lab' + (isNow ? ' now' : '') }, lab), el('span', { class: 'tm' }, `${hm(p.start)}–${hm(p.end)}`), el('span', { class: 'ttl' }, p.title)),
       isNow ? el('div', { class: 'bar' }, el('div', { style: `width:${Math.round(((now - p.start) / (p.end - p.start)) * 100)}%` })) : null);
     box.replaceChildren(el('div', { class: 'ch' }, item.title), cur ? row('NOW', cur, true) : null, next ? row('NEXT', next, false) : null,
-      P.live && hasEpg() ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:8px' }, 'G: TV guide · ↑↓: channels · F: fullscreen · Esc: back') : null);
+      P.live && hasEpg() ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:8px' }, 'G: TV guide · ↑↓: channels · S: favorite · F: fullscreen · Esc: back') : null);
   };
   render([]);
   box.classList.remove('hidden');
@@ -867,6 +920,7 @@ P.bar.addEventListener('click', (e) => {
   else if (a === 'info') showInfo();
   else if (a === 'guide') { const { items, index } = P; closePlayer(); openGuide(items, index, true); }
   else if (a === 'fs') window.bunc.toggleFullscreen();
+  else if (a === 'fav') toggleFavPlaying();
   else if (a === 'mute') { P.video.muted = !P.video.muted; e.target.textContent = P.video.muted ? '🔇' : '🔊'; }
 });
 $('#pl-vol').addEventListener('input', (e) => { P.video.volume = Number(e.target.value); store.set('volume', P.video.volume); });
@@ -885,6 +939,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'i' || k === 'I' || (P.live && k === 'Enter')) showInfo();
   else if ((k === 'g' || k === 'G') && P.live && hasEpg()) { const { items, index } = P; closePlayer(); openGuide(items, index, true); }
   else if (k === 'm' || k === 'M') P.video.muted = !P.video.muted;
+  else if (k === 's' || k === 'S') toggleFavPlaying();
   else if (k === ' ' && !P.live) { e.preventDefault(); P.video.paused ? P.video.play() : P.video.pause(); }
 });
 

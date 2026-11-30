@@ -37,6 +37,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bunc.tv.data.PlaybackQueue
 import com.bunc.tv.data.model.Content
 import com.bunc.tv.ui.component.ContentCard
+import com.bunc.tv.data.Favorites
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import com.bunc.tv.ui.theme.*
 
 @Composable
@@ -111,7 +114,9 @@ fun SearchScreen(
                     color = BuncTextDim,
                     modifier = Modifier.align(Alignment.Center)
                 )
-                else -> LazyVerticalGrid(
+                else -> {
+                val context = LocalContext.current
+                LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -143,6 +148,15 @@ fun SearchScreen(
                                 onClick = { onClick(c) },
                                 posterAspect = if (isLive) 16f / 9f else 2f / 3f,
                                 fitImage = isLive,
+                                onLongClick = {
+                                    val added = Favorites.toggle(c)
+                                    Toast.makeText(
+                                        context,
+                                        if (added) "★ Added to Favorites: ${c.name}" else "Removed from Favorites: ${c.name}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                isFavorite = Favorites.isFavorite(c),
                                 modifier = if (isFirstSection && i == 0) Modifier.focusRequester(firstResult) else Modifier
                             )
                         }
@@ -156,6 +170,7 @@ fun SearchScreen(
                     }
                     section("Movies", vm.movies, false, "m") { c -> onPlay(vm.movieUrl(c), c.name) }
                     section("Series", vm.series, false, "s") { c -> onOpenSeries(c.seriesId ?: c.id, c.name) }
+                }
                 }
             }
         }

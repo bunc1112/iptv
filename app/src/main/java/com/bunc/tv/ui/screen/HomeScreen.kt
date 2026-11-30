@@ -22,7 +22,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.LaunchedEffect
+import com.bunc.tv.data.Favorites
 import com.bunc.tv.data.FolderOrder
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import com.bunc.tv.data.NavState
 import com.bunc.tv.data.PlaybackQueue
 import com.bunc.tv.data.ServiceLocator
@@ -72,6 +75,15 @@ fun HomeScreen(
     val railWidth = if (isWide) 240.dp else 136.dp
     val liveCols = if (isWide) 5 else 2
     val vodCols = if (isWide) 6 else 3
+    val context = LocalContext.current
+    val toggleFavorite: (Content) -> Unit = { c ->
+        val added = vm.toggleFavorite(c)
+        Toast.makeText(
+            context,
+            if (added) "★ Added to Favorites: ${c.name}" else "Removed from Favorites: ${c.name}",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
 
     Column(
         modifier = Modifier
@@ -117,7 +129,8 @@ fun HomeScreen(
                         modifier = Modifier.align(Alignment.Center).padding(24.dp)
                     )
                     vm.content.isEmpty() -> Text(
-                        "Nothing here yet",
+                        if (vm.inFavorites) "No favorites yet.\n\nHold OK on the remote (or press Menu) on any channel, movie or series to add it here."
+                        else "Nothing here yet",
                         color = BuncTextDim,
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -128,7 +141,8 @@ fun HomeScreen(
                             columns = if (live) liveCols else vodCols,
                             isLive = live,
                             showNow = live && ServiceLocator.repo.hasEpg,
-                            onClick = { c -> handleClick(vm, c, onPlay, onPlayList, onOpenSeries) }
+                            onClick = { c -> handleClick(vm, c, onPlay, onPlayList, onOpenSeries) },
+                            onLongClick = toggleFavorite
                         )
                     }
                 }
@@ -327,7 +341,8 @@ private fun ContentGrid(
     columns: Int,
     isLive: Boolean,
     showNow: Boolean,
-    onClick: (Content) -> Unit
+    onClick: (Content) -> Unit,
+    onLongClick: (Content) -> Unit
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -346,7 +361,9 @@ private fun ContentGrid(
                 onClick = { onClick(c) },
                 posterAspect = if (isLive) 16f / 9f else 2f / 3f,
                 fitImage = isLive,
-                subtitle = now
+                subtitle = now,
+                onLongClick = { onLongClick(c) },
+                isFavorite = Favorites.isFavorite(c)
             )
         }
     }

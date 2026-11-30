@@ -99,4 +99,14 @@ class Prefs(private val context: Context) {
     suspend fun setCustomOrder(profile: String, section: String, ids: List<String>) {
         context.dataStore.edit { it[orderKey(profile, section)] = gson.toJson(ids) }
     }
+
+    // ---------- Favorites, saved per profile as a JSON list ----------
+
+    private fun favKey(profile: String) = stringPreferencesKey("favorites_$profile")
+
+    suspend fun getFavoritesJson(profile: String): String? = context.dataStore.data.first()[favKey(profile)]
+
+    suspend fun setFavoritesJson(profile: String, json: String) {
+        context.dataStore.edit { it[favKey(profile)] = json }
+    }
 }

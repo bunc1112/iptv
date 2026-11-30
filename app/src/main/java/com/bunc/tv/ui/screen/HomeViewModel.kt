@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bunc.tv.data.Favorites
 import com.bunc.tv.data.FolderOrder
 import com.bunc.tv.data.ServiceLocator
 import com.bunc.tv.data.model.Category
@@ -38,6 +39,9 @@ class HomeViewModel : ViewModel() {
     private var categoriesJob: Job? = null
     private var contentJob: Job? = null
 
+    // Declared before init {} so it exists when the first load runs.
+    private val favoritesFolder = Category(Favorites.FOLDER_ID, "★ Favorites")
+
     init { loadCategories() }
 
     fun selectSection(s: Section) {
@@ -61,17 +65,21 @@ class HomeViewModel : ViewModel() {
             error = null
             loadingContent = true
             content = emptyList()
+            Favorites.load()
             val loaded = try {
-                FolderOrder.apply(wanted, repo.categories(wanted))
+                listOf(favoritesFolder) + FolderOrder.apply(wanted, repo.categories(wanted))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = friendly(e); emptyList()
+                error = friendly(e); listOf(favoritesFolder)
             }
             if (wanted != section) return@launch
             categories = loaded
-            selectedCategory = loaded.firstOrNull()?.id ?: ""
-            if (loaded.isEmpty()) { loadingContent = false; return@launch }
+            // Start on Favorites when there are some; otherwise on the first real folder.
+            selectedCategory =
+                if (Favorites.list(wanted).isNotEmpty() || loaded.size == 1) Favorites.FOLDER_ID
+                else loaded[1].id
+            if (error != null && selectedCategory != Favorites.FOLDER_ID) { loadingContent = false; return@launch }
             loadContent()
         }
     }
@@ -80,7 +88,7 @@ class HomeViewModel : ViewModel() {
     fun reorder() {
         viewModelScope.launch {
             categories = try {
-                FolderOrder.apply(section, repo.categories(section))
+                listOf(favoritesFolder) + FolderOrder.apply(section, repo.categories(section))
             } catch (e: Exception) {
                 categories
             }
@@ -91,6 +99,12 @@ class HomeViewModel : ViewModel() {
         contentJob?.cancel()
         val wantedSection = section
         val wantedCategory = selectedCategory
+        if (wantedCategory == Favorites.FOLDER_ID) {
+            content = Favorites.list(wantedSection)
+            if (content.isNotEmpty()) error = null
+            loadingContent = false
+            return
+        }
         contentJob = viewModelScope.launch {
             loadingContent = true
             error = null
@@ -105,6 +119,15 @@ class HomeViewModel : ViewModel() {
             content = loaded
             loadingContent = false
         }
+    }
+
+    val inFavorites get() = selectedCategory == Favorites.FOLDER_ID
+
+    /** Add/remove a favorite; returns true if it was added. Refreshes the Favorites folder if open. */
+    fun toggleFavorite(c: Content): Boolean {
+        val added = Favorites.toggle(c)
+        if (inFavorites && c.section == section) content = Favorites.list(section)
+        return added
     }
 
     private fun friendly(e: Exception): String = when (e) {

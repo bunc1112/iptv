@@ -21,6 +21,7 @@
       <button data-act="next" title="Next channel (↓ / PgDn)">▼ Next</button>
       <button data-act="info" title="Now / next (I)">Info</button>
       <button data-act="guide" title="TV guide (G)">TV Guide</button>
+      <button data-act="fav" title="Add to / remove from Favorites (S)">☆ Favorite</button>
       <span class="grow"></span>
       <button data-act="mute" title="Mute (M)">🔊</button>
       <input id="pl-vol" type="range" min="0" max="1" step="0.05" value="1" title="Volume">
@@ -29,6 +30,7 @@
   </div>
 
   <div id="update-banner" class="update hidden"></div>
+  <div id="toast" class="toast hidden"></div>
 
   <script src="../node_modules/mpegts.js/dist/mpegts.js"></script>
   <script src="../node_modules/hls.js/dist/hls.min.js"></script>
