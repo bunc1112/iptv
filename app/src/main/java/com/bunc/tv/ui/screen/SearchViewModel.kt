@@ -94,9 +94,11 @@ class SearchViewModel : ViewModel() {
         private const val MAX_PER_SECTION = 150
 
         /** lowercase, strip accents (č→c, ž→z, đ→d …) */
+        private val marks = Regex("\\p{Mn}+")
+
         fun norm(s: String): String =
             Normalizer.normalize(s, Normalizer.Form.NFD)
-                .replace(Regex("\\p{Mn}+"), "")
+                .replace(marks, "")
                 .replace('đ', 'd').replace('Đ', 'D')
                 .lowercase()
     }

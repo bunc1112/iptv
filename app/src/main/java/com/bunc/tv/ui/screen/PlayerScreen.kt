@@ -57,6 +57,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -96,11 +99,15 @@ private class ReconnectState {
     var lastProgressAt = 0L     // when the playback position last moved
     var steadySince = 0L        // start of the current run of uninterrupted playback
     var pausedByLifecycle = false
+    var lastFrames = -1L        // video frames rendered, to spot a frozen picture
+    var lastFrameAt = 0L        // when a new video frame was last rendered
 }
 
 private const val STALL_TIMEOUT_MS = 12_000L   // live: no progress for this long => reconnect
 private const val STEADY_RESET_MS = 15_000L    // this much smooth playback clears the retry counter
 private const val MAX_VOD_RETRIES = 5
+private const val VOD_STALL_TIMEOUT_MS = 30_000L  // movie stuck buffering this long => retry in place
+private const val FROZEN_PICTURE_MS = 8_000L      // sound/clock runs but no new video frame => recover
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -132,8 +139,10 @@ fun PlayerScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
     val player = remember {
         val loadControl = DefaultLoadControl.Builder()
             // Enough cushion to ride out short hiccups, still starts in ~2.5s.
-            .setBufferDurationsMs(20_000, 60_000, 2_500, 5_000)
-            .setPrioritizeTimeOverSizeThresholds(true)
+            .setBufferDurationsMs(15_000, 30_000, 2_500, 5_000)
+            // Respect the memory limit: with time-priority a high-bitrate stream could fill
+            // the RAM of a cheap TV box and freeze the whole app.
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         // Providers often redirect (http -> https, or to another host); allow it and
         // use explicit timeouts so a dead connection is noticed instead of hanging.
@@ -142,8 +151,19 @@ fun PlayerScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(15_000)
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
+        // IPTV MPEG-TS streams often have no IDR frames or split access units; without these
+        // flags the picture stays black or freezes while the sound keeps playing.
+        val extractors = DefaultExtractorsFactory()
+            .setTsExtractorFlags(
+                DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                    DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+            )
+        // If the box's hardware decoder can't start a stream, try its other decoders instead of hanging.
+        val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+        ExoPlayer.Builder(context, renderers)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http), extractors)
+            )
             .setLoadControl(loadControl)
             // Keep CPU + Wi-Fi awake while playing so the network isn't throttled.
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -157,6 +177,8 @@ fun PlayerScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
         rs.lastPosition = -1L
         rs.lastProgressAt = SystemClock.elapsedRealtime()
         rs.steadySince = 0L
+        rs.lastFrames = -1L
+        rs.lastFrameAt = rs.lastProgressAt
         player.setMediaItem(MediaItem.fromUri(item.url))
         player.prepare()
         player.playWhenReady = true
@@ -187,8 +209,15 @@ fun PlayerScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
                 error?.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
                     player.seekToDefaultPosition(); player.prepare(); player.playWhenReady = true
                 }
-                // Movie / episode: retry from where it stopped.
-                else -> { player.prepare(); player.playWhenReady = true }
+                // Movie / episode: retry from where it stopped (stop() keeps the position;
+                // prepare() alone does nothing when the player is stuck but not in error).
+                else -> {
+                    val pos = player.currentPosition
+                    player.stop()
+                    player.seekTo(pos)
+                    player.prepare()
+                    player.playWhenReady = true
+                }
             }
         }
     }
@@ -269,9 +298,31 @@ fun PlayerScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
                 rs.lastProgressAt = now
                 if (rs.steadySince == 0L) rs.steadySince = now
                 if (now - rs.steadySince > STEADY_RESET_MS) rs.attempts = 0
+
+                // Frozen picture: the clock (sound) runs but no new video frame is shown.
+                val counters = if (player.videoFormat != null) player.videoDecoderCounters else null
+                if (counters != null) {
+                    counters.ensureUpdated()
+                    val frames = counters.renderedOutputBufferCount.toLong()
+                    if (frames != rs.lastFrames) {
+                        rs.lastFrames = frames
+                        rs.lastFrameAt = now
+                    } else if (now - rs.lastFrameAt > FROZEN_PICTURE_MS) {
+                        rs.lastFrameAt = now
+                        rs.steadySince = 0L
+                        if (isLive) scheduleReconnect()
+                        else player.seekTo(player.currentPosition) // flush the decoder, same spot
+                    }
+                } else {
+                    rs.lastFrameAt = now
+                }
             } else {
                 rs.steadySince = 0L
-                if (isLive && now - rs.lastProgressAt > STALL_TIMEOUT_MS) scheduleReconnect()
+                rs.lastFrameAt = now
+                val limit = if (isLive) STALL_TIMEOUT_MS else VOD_STALL_TIMEOUT_MS
+                // Movies: only a real stall (stuck buffering), not the end of the film.
+                val stalled = isLive || player.playbackState == Player.STATE_BUFFERING
+                if (stalled && now - rs.lastProgressAt > limit) scheduleReconnect()
             }
         }
     }

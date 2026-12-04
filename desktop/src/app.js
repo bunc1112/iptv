@@ -854,6 +854,8 @@ function watchdog() {
   } else {
     P.steadySince = 0;
     if (P.live && now - P.lastProgress > 12000) reconnect();
+    // Movie stuck buffering (no error, no progress) for 30 s: reload from the same spot.
+    else if (!P.live && !v.ended && v.readyState < 3 && now - P.lastProgress > 30000) reconnect();
   }
 }
 
