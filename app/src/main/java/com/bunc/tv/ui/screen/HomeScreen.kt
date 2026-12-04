@@ -22,6 +22,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.mutableLongStateOf
+import android.app.Activity
+import android.content.ContextWrapper
+import android.os.SystemClock
 import com.bunc.tv.data.Favorites
 import com.bunc.tv.data.FolderOrder
 import android.widget.Toast
@@ -83,6 +88,21 @@ fun HomeScreen(
             if (added) "★ Added to Favorites: ${c.name}" else "Removed from Favorites: ${c.name}",
             Toast.LENGTH_SHORT
         ).show()
+    }
+
+    // Home is the bottom screen: a single (often accidental) Back must not close the app.
+    // First Back shows a hint, a second Back within 2 s exits.
+    var lastBack by remember { mutableLongStateOf(0L) }
+    BackHandler {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastBack < 2_000) {
+            var ctx: android.content.Context? = context
+            while (ctx is ContextWrapper && ctx !is Activity) ctx = ctx.baseContext
+            (ctx as? Activity)?.finish()
+        } else {
+            lastBack = now
+            Toast.makeText(context, "Press Back again to exit BIPtv", Toast.LENGTH_SHORT).show()
+        }
     }
 
     Column(

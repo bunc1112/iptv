@@ -6,6 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -35,6 +39,37 @@ object Routes {
     const val GUIDE = "guide"
 }
 
+/**
+ * Pop one screen, but only from a screen that is fully shown and never the last one.
+ * A quick double Back (or Back during a screen change) used to pop Home as well,
+ * leaving an empty screen and then closing the app.
+ */
+private fun NavController.safePop() {
+    val entry = currentBackStackEntry ?: return
+    if (entry.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    if (previousBackStackEntry == null) return
+    popBackStack()
+}
+
+/**
+ * Open the player once. A double press of OK (or a tap that also fires a key event)
+ * used to stack two players; both opened the stream, which single-connection
+ * providers answer by freezing one of them.
+ */
+private fun NavController.openPlayer() {
+    val entry = currentBackStackEntry ?: return
+    if (entry.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    if (entry.destination.route == Routes.PLAYER) return
+    navigate(Routes.PLAYER) { launchSingleTop = true }
+}
+
+/** Navigate only from a screen that is fully shown (ignores repeated clicks during a screen change). */
+private fun NavController.go(route: String) {
+    val entry = currentBackStackEntry ?: return
+    if (entry.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    navigate(route) { launchSingleTop = true }
+}
+
 @Composable
 fun BuncRoot() {
     val nav = rememberNavController()
@@ -55,7 +90,16 @@ fun BuncRoot() {
         return
     }
 
-    NavHost(navController = nav, startDestination = startRoute) {
+    // No cross-fade between screens: instant on TV boxes, and the old player is gone
+    // before the next screen starts (no two streams open at once).
+    NavHost(
+        navController = nav,
+        startDestination = startRoute,
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None }
+    ) {
 
         composable(Routes.PROFILES) {
             ProfilesScreen(
@@ -64,7 +108,7 @@ fun BuncRoot() {
                         popUpTo(nav.graph.id) { inclusive = true }
                     }
                 },
-                onAddProfile = { nav.navigate(Routes.LOGIN) }
+                onAddProfile = { nav.go(Routes.LOGIN) }
             )
         }
 
@@ -81,15 +125,15 @@ fun BuncRoot() {
             HomeScreen(
                 onPlay = { url, title ->
                     PlaybackQueue.setSingle(url, title)
-                    nav.navigate(Routes.PLAYER)
+                    nav.openPlayer()
                 },
                 onPlayList = { list, startIndex ->
                     PlaybackQueue.setList(list, startIndex)
-                    nav.navigate(Routes.PLAYER)
+                    nav.openPlayer()
                 },
                 onOpenSeries = { seriesId, title ->
                     NavState.seriesTitle = title
-                    nav.navigate("${Routes.EPISODES}/$seriesId")
+                    nav.go("${Routes.EPISODES}/$seriesId")
                 },
                 onLogout = {
                     // Back to the profile picker (profiles are kept).
@@ -97,9 +141,9 @@ fun BuncRoot() {
                         popUpTo(nav.graph.id) { inclusive = true }
                     }
                 },
-                onSearch = { nav.navigate(Routes.SEARCH) },
-                onSettings = { nav.navigate(Routes.SETTINGS) },
-                onGuide = { nav.navigate(Routes.GUIDE) }
+                onSearch = { nav.go(Routes.SEARCH) },
+                onSettings = { nav.go(Routes.SETTINGS) },
+                onGuide = { nav.go(Routes.GUIDE) }
             )
         }
 
@@ -107,15 +151,15 @@ fun BuncRoot() {
             SearchScreen(
                 onPlay = { url, title ->
                     PlaybackQueue.setSingle(url, title)
-                    nav.navigate(Routes.PLAYER)
+                    nav.openPlayer()
                 },
                 onPlayList = { list, startIndex ->
                     PlaybackQueue.setList(list, startIndex)
-                    nav.navigate(Routes.PLAYER)
+                    nav.openPlayer()
                 },
                 onOpenSeries = { seriesId, title ->
                     NavState.seriesTitle = title
-                    nav.navigate("${Routes.EPISODES}/$seriesId")
+                    nav.go("${Routes.EPISODES}/$seriesId")
                 }
             )
         }
@@ -136,24 +180,27 @@ fun BuncRoot() {
                 title = NavState.seriesTitle,
                 onPlay = { url, t ->
                     PlaybackQueue.setSingle(url, t)
-                    nav.navigate(Routes.PLAYER)
+                    nav.openPlayer()
                 },
-                onBack = { nav.popBackStack() }
+                onBack = { nav.safePop() }
             )
         }
 
         composable(Routes.PLAYER) {
             PlayerScreen(
-                onBack = { nav.popBackStack() },
-                onOpenGuide = { nav.navigate(Routes.GUIDE) }
+                onBack = { nav.safePop() },
+                onOpenGuide = { nav.go(Routes.GUIDE) }
             )
         }
 
         composable(Routes.GUIDE) {
             GuideScreen(onPlay = { list, startIndex ->
+                val entry = nav.currentBackStackEntry
+                if (entry?.lifecycle?.currentState != Lifecycle.State.RESUMED) return@GuideScreen
                 PlaybackQueue.setList(list, startIndex)
                 // Opened from the player: replace that player. Opened from Home: Back returns to the guide.
                 nav.navigate(Routes.PLAYER) {
+                    launchSingleTop = true
                     popUpTo(Routes.PLAYER) { inclusive = true }
                 }
             })
