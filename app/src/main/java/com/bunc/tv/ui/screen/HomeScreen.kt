@@ -28,6 +28,9 @@ import android.app.Activity
 import android.content.ContextWrapper
 import android.os.SystemClock
 import com.bunc.tv.data.Favorites
+import com.bunc.tv.data.AppSettings
+import com.bunc.tv.ui.component.PreviewPanel
+import com.bunc.tv.ui.component.rememberPreviewController
 import com.bunc.tv.data.FolderOrder
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
@@ -78,7 +81,16 @@ fun HomeScreen(
     val widthDp = LocalConfiguration.current.screenWidthDp
     val isWide = widthDp >= 600
     val railWidth = if (isWide) 240.dp else 136.dp
-    val liveCols = if (isWide) 5 else 2
+    // Channel preview (TV / large screens): highlighted channel plays in a small window.
+    val showPreview = isWide && AppSettings.preview && vm.section == Section.LIVE
+    val preview = rememberPreviewController()
+    var previewItem by remember { mutableStateOf<PlaybackQueue.Item?>(null) }
+    // New folder or preview switched off: stop the old channel until a new one is highlighted.
+    LaunchedEffect(showPreview, vm.selectedCategory) {
+        previewItem = null
+        preview.stop()
+    }
+    val liveCols = if (!isWide) 2 else if (showPreview) 4 else 5
     val vodCols = if (isWide) 6 else 3
     val context = LocalContext.current
     val toggleFavorite: (Content) -> Unit = { c ->
@@ -161,11 +173,23 @@ fun HomeScreen(
                             columns = if (live) liveCols else vodCols,
                             isLive = live,
                             showNow = live && ServiceLocator.repo.hasEpg,
-                            onClick = { c -> handleClick(vm, c, onPlay, onPlayList, onOpenSeries) },
-                            onLongClick = toggleFavorite
+                            onClick = { c ->
+                                // Free the small player before the full-screen one starts.
+                                preview.stop()
+                                handleClick(vm, c, onPlay, onPlayList, onOpenSeries)
+                            },
+                            onLongClick = toggleFavorite,
+                            onFocused = if (showPreview) { c -> previewItem = liveItem(vm, c) } else null
                         )
                     }
                 }
+            }
+            if (showPreview) {
+                PreviewPanel(
+                    controller = preview,
+                    item = previewItem,
+                    modifier = Modifier.width(if (widthDp >= 1100) 400.dp else 320.dp).fillMaxHeight()
+                )
             }
         }
     }
@@ -362,7 +386,8 @@ private fun ContentGrid(
     isLive: Boolean,
     showNow: Boolean,
     onClick: (Content) -> Unit,
-    onLongClick: (Content) -> Unit
+    onLongClick: (Content) -> Unit,
+    onFocused: ((Content) -> Unit)? = null
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -383,7 +408,8 @@ private fun ContentGrid(
                 fitImage = isLive,
                 subtitle = now,
                 onLongClick = { onLongClick(c) },
-                isFavorite = Favorites.isFavorite(c)
+                isFavorite = Favorites.isFavorite(c),
+                onFocused = onFocused?.let { f -> { f(c) } }
             )
         }
     }

@@ -57,7 +57,9 @@ fun ContentCard(
     subtitle: String? = null,
     /** Hold OK / press Menu on a remote, or long-press on a touch screen. */
     onLongClick: (() -> Unit)? = null,
-    isFavorite: Boolean = false
+    isFavorite: Boolean = false,
+    /** Called when the tile becomes the highlighted one (remote / keyboard focus). */
+    onFocused: (() -> Unit)? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     // Remote OK is handled here so "hold OK" is reliable on every TV box:
@@ -92,7 +94,7 @@ fun ContentCard(
                 }
             }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .onFocusChangedCompat { focused = it }
+            .onFocusChangedCompat { focused = it; if (it) onFocused?.invoke() }
     ) {
         Box(
             modifier = Modifier

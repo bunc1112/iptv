@@ -12,6 +12,7 @@ object ServiceLocator {
 
     fun init(context: Context) {
         prefs = Prefs(context.applicationContext)
+        AppSettings.init(context.applicationContext)
     }
 }
 

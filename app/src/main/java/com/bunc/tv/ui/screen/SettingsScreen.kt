@@ -71,6 +71,16 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 }
             }
             Spacer(Modifier.height(14.dp))
+            Text("Channel preview", color = BuncTextDim, fontSize = 15.sp)
+            Text(
+                "On Live TV, the highlighted channel plays in a small window at the bottom right. Press OK to watch full screen.",
+                color = BuncTextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("On", selected = com.bunc.tv.data.AppSettings.preview) { com.bunc.tv.data.AppSettings.updatePreview(true) }
+                Chip("Off", selected = !com.bunc.tv.data.AppSettings.preview) { com.bunc.tv.data.AppSettings.updatePreview(false) }
+            }
+            Spacer(Modifier.height(14.dp))
             Text("Folder order", color = BuncTextDim, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
         }
 

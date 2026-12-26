@@ -382,7 +382,7 @@ function sortedCats(sec, list) {
 /* ================= Views ================= */
 const app = $('#app');
 let viewToken = 0; // stale async results must not draw over a newer view
-function show(...nodes) { viewToken++; app.replaceChildren(...nodes); }
+function show(...nodes) { viewToken++; if (typeof stopPreview === 'function') stopPreview(true); app.replaceChildren(...nodes); }
 
 function logo() { return el('img', { class: 'logo', src: 'img/wordmark.png', alt: 'BIPtv' }); }
 
@@ -458,6 +458,95 @@ function viewLogin(canGoBack) {
   setTimeout(() => host.focus(), 50);
 }
 
+/* ---------- Channel preview ---------- */
+// The highlighted live channel plays in a small window at the bottom right of Live TV.
+// Only one stream is ever open: the preview stops before the full-screen player starts.
+const PV = { el: null, video: null, title: null, epg: null, msg: null, mp: null, hls: null, url: null, timer: null, item: null };
+const previewOn = () => store.get('preview', true);
+
+function buildPreview() {
+  PV.title = el('div', { class: 'pv-title' });
+  PV.epg = el('div', { class: 'pv-epg' });
+  PV.video = el('video', { class: 'pv-video', autoplay: true, playsinline: true });
+  PV.msg = el('div', { class: 'pv-msg' }, '▶');
+  PV.video.addEventListener('playing', () => PV.msg.classList.add('hidden'));
+  PV.video.addEventListener('waiting', () => { PV.msg.textContent = '…'; PV.msg.classList.remove('hidden'); });
+  PV.video.addEventListener('dblclick', () => PV.item && openItem(PV.item.c, PV.item.list));
+  PV.video.volume = store.get('volume', 1);
+  PV.el = el('div', { class: 'preview hidden' },
+    el('div', { class: 'pv-info' }, PV.title, PV.epg, el('div', { class: 'pv-hint' }, 'Click to watch full screen')),
+    el('div', { class: 'pv-box', title: 'Click to watch full screen', onclick: () => PV.item && openItem(PV.item.c, PV.item.list) }, PV.video, PV.msg));
+  PV.title.textContent = 'Point at a channel to preview it here.';
+  return PV.el;
+}
+
+/** Show the panel only on Live TV (not while searching) when the setting is on. */
+function updatePreviewVisibility() {
+  if (!PV.el) return;
+  const on = previewOn() && S.section === 'LIVE' && S.query.trim().length < 2;
+  PV.el.classList.toggle('hidden', !on);
+  if (!on) stopPreview(true);
+}
+
+function stopPreviewStream() {
+  clearTimeout(PV.timer); PV.timer = null;
+  try { if (PV.mp) { PV.mp.pause(); PV.mp.unload(); PV.mp.detachMediaElement(); PV.mp.destroy(); } } catch {}
+  try { if (PV.hls) PV.hls.destroy(); } catch {}
+  PV.mp = null; PV.hls = null; PV.url = null;
+  if (PV.video) { PV.video.removeAttribute('src'); try { PV.video.load(); } catch {} }
+}
+
+function stopPreview(clearInfo) {
+  stopPreviewStream();
+  if (clearInfo && PV.title) {
+    PV.item = null; PV.title.textContent = 'Point at a channel to preview it here.'; PV.epg.replaceChildren();
+    PV.msg.textContent = '▶'; PV.msg.classList.remove('hidden');
+  }
+}
+
+function schedulePreview(c, list) {
+  if (!PV.el || PV.el.classList.contains('hidden')) return;
+  if (PV.item && PV.item.c === c) return;
+  PV.item = { c, list };
+  PV.title.textContent = c.name;
+  PV.epg.replaceChildren();
+  if (hasEpg() && !isM3u()) {
+    nowNext(c.id).then((l) => {
+      if (!PV.item || PV.item.c !== c) return;
+      const now = Date.now();
+      const cur = l.find((p) => now >= p.start && now < p.end);
+      const next = l.find((p) => p.start >= (cur ? cur.end : now));
+      PV.epg.replaceChildren(
+        cur ? el('div', {}, el('b', { class: 'gold' }, `NOW ${hm(cur.start)}–${hm(cur.end)}`), el('div', {}, cur.title),
+          el('div', { class: 'bar' }, el('div', { style: `width:${Math.round(((now - cur.start) / (cur.end - cur.start)) * 100)}%` }))) : '',
+        next ? el('div', { class: 'muted', style: 'margin-top:6px' }, `NEXT ${hm(next.start)} · ${next.title}`) : '');
+    });
+  }
+  clearTimeout(PV.timer);
+  // Wait until the pointer settles so sweeping across tiles doesn't open a stream for each one.
+  PV.timer = setTimeout(() => startPreview(liveUrl(c)), 700);
+}
+
+function startPreview(url) {
+  if (PV.url === url) return;
+  stopPreviewStream();
+  PV.url = url;
+  PV.msg.textContent = '…'; PV.msg.classList.remove('hidden');
+  const v = PV.video;
+  const fail = () => { if (PV.url === url) { stopPreviewStream(); PV.msg.textContent = 'Preview not available'; PV.msg.classList.remove('hidden'); } };
+  const path = url.split('?')[0].toLowerCase();
+  if (path.endsWith('.m3u8') && window.Hls && Hls.isSupported()) {
+    PV.hls = new Hls({ maxBufferLength: 8 });
+    PV.hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) fail(); });
+    PV.hls.loadSource(url); PV.hls.attachMedia(v);
+  } else if (window.mpegts && mpegts.isSupported()) {
+    PV.mp = mpegts.createPlayer({ type: 'mpegts', isLive: true, url }, { enableWorker: true, enableStashBuffer: false, autoCleanupSourceBuffer: true });
+    PV.mp.on(mpegts.Events.ERROR, fail);
+    PV.mp.attachMediaElement(v); PV.mp.load();
+  } else { v.src = url; }
+  v.play().catch(() => {});
+}
+
 /* ---------- Home ---------- */
 let homeEls = null;
 
@@ -477,8 +566,9 @@ function viewHome() {
   for (const [key, label] of sections) {
     tabs.append(el('button', { class: 'tab' + (key === S.section ? ' on' : ''), 'data-sec': key, onclick: () => selectSection(key) }, label));
   }
-  search.addEventListener('input', debounce(() => { S.query = search.value; S.query.trim().length >= 2 ? renderSearch() : loadSection(); }, 250));
-  show(header, el('div', { class: 'body' }, sidebar, main));
+  search.addEventListener('input', debounce(() => { S.query = search.value; updatePreviewVisibility(); S.query.trim().length >= 2 ? renderSearch() : loadSection(); }, 250));
+  show(header, el('div', { class: 'body' }, sidebar, main, buildPreview()));
+  updatePreviewVisibility();
   if (S.query.trim().length >= 2) renderSearch(); else loadSection();
 }
 
@@ -486,6 +576,7 @@ function selectSection(key) {
   S.section = key; S.category = ''; S.query = '';
   homeEls.search.value = '';
   for (const b of homeEls.tabs.children) b.classList.toggle('on', b.dataset.sec === key);
+  updatePreviewVisibility();
   loadSection();
 }
 
@@ -503,7 +594,7 @@ async function loadSection() {
   if (!all.some((c) => c.id === S.category)) S.category = favs.list(sec).length || !cats.length ? FAV : cats[0].id;
   sidebar.replaceChildren(...all.map((c) => el('button', {
     class: 'cat' + (c.id === S.category ? ' on' : '') + (c.id === FAV ? ' favcat' : ''), title: c.name, 'data-id': c.id,
-    onclick: (ev) => { S.category = c.id; for (const b of sidebar.children) b.classList.toggle('on', b === ev.currentTarget); loadContent(); }
+    onclick: (ev) => { S.category = c.id; for (const b of sidebar.children) b.classList.toggle('on', b === ev.currentTarget); stopPreview(true); loadContent(); }
   }, c.name)));
   loadContent();
 }
@@ -535,6 +626,7 @@ function friendly(e) {
 }
 
 function openItem(c, list) {
+  stopPreview(false); // one stream at a time
   if (c.section === 'LIVE') {
     const live = list.filter((x) => x.section === 'LIVE');
     openPlayer(live.map(liveItem), Math.max(0, live.indexOf(c)), true);
@@ -576,6 +668,10 @@ function grid(items, sec, onClick) {
         onkeydown: (e) => { if (e.key === 'Enter') onClick(c); else if (e.key === 's' || e.key === 'S') toggleFav(c); } },
         art, el('div', { class: 't' }, c.name), showNow ? el('div', { class: 'now' }) : null);
       if (showNow) { card.dataset.sid = c.id; nowObs.observe(card); }
+      if (sec === 'LIVE') {
+        card.addEventListener('mouseenter', () => schedulePreview(c, items));
+        card.addEventListener('focus', () => schedulePreview(c, items));
+      }
       frag.append(card);
     }
     shown = Math.min(items.length, shown + 150);
@@ -636,6 +732,11 @@ async function viewSettings() {
   const upd = el('span', { class: 'muted' });
   const body = el('div');
   const secChips = el('div', { class: 'chips' });
+  const pvChips = el('div', { class: 'chips' });
+  const drawPv = () => pvChips.replaceChildren(
+    el('button', { class: 'chip' + (previewOn() ? ' on' : ''), onclick: () => { store.set('preview', true); drawPv(); } }, 'On'),
+    el('button', { class: 'chip' + (!previewOn() ? ' on' : ''), onclick: () => { store.set('preview', false); drawPv(); } }, 'Off'));
+  drawPv();
   show(el('div', { class: 'page' },
     el('button', { class: 'btn back', onclick: viewHome }, '‹ Back'),
     el('h2', {}, 'Settings'),
@@ -646,6 +747,9 @@ async function viewSettings() {
         const r = await window.bunc.checkUpdate();
         upd.textContent = r === 'dev' ? 'Updates work in the installed app.' : r === 'ok' ? '' : "Couldn't check for updates.";
       } }, 'Check for updates'), upd),
+    el('div', { class: 'section-title' }, 'Channel preview'),
+    el('div', { class: 'muted' }, 'On Live TV, the channel under the mouse plays in a small window at the bottom right. Click to watch full screen.'),
+    pvChips,
     el('div', { class: 'section-title' }, 'Folder order'), secChips, body));
   const tok = viewToken;
   function chips() {
@@ -789,6 +893,10 @@ function closePlayer() {
   P.info.classList.add('hidden'); P.status.classList.add('hidden'); P.bar.classList.add('hidden');
   window.bunc.keepAwake(false);
   window.bunc.setFullscreen(false);
+  // Back on Live TV: pick the preview up again where it was.
+  if (PV.item && PV.el && !PV.el.classList.contains('hidden') && app.contains(PV.el)) {
+    const c = PV.item.c; clearTimeout(PV.timer); PV.timer = setTimeout(() => startPreview(liveUrl(c)), 800);
+  }
 }
 
 function stopStream() {
