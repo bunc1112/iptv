@@ -72,6 +72,8 @@ fun ContentCard(
         modifier = modifier
             .padding(8.dp)
             .scale(scale)
+            // Before the clickable, so it observes the tile's own focus.
+            .onFocusChangedCompat { focused = it; if (it) onFocused?.invoke() }
             .onPreviewKeyEvent { e ->
                 val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                 when {
@@ -94,7 +96,6 @@ fun ContentCard(
                 }
             }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .onFocusChangedCompat { focused = it; if (it) onFocused?.invoke() }
     ) {
         Box(
             modifier = Modifier

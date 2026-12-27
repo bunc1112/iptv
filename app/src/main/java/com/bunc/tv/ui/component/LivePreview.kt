@@ -159,7 +159,7 @@ fun PreviewPanel(
     ) {
         if (item == null) {
             Text(
-                "Move to a channel to preview it here.\nPress OK to watch full screen.",
+                "Loading preview…",
                 color = BuncTextDim, fontSize = 13.sp,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
@@ -196,11 +196,8 @@ fun PreviewPanel(
                 AndroidView(
                     modifier = Modifier.fillMaxSize().padding(2.dp),
                     factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            useController = false
-                            isFocusable = false
-                            isFocusableInTouchMode = false
-                            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        (android.view.LayoutInflater.from(ctx)
+                            .inflate(com.bunc.tv.R.layout.preview_player_view, null) as PlayerView).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                             )

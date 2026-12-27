@@ -90,6 +90,16 @@ fun HomeScreen(
         previewItem = null
         preview.stop()
     }
+    // Start the preview by itself: the channel you just watched if it is in this folder,
+    // otherwise the folder's first channel. Moving onto another tile switches to it.
+    LaunchedEffect(showPreview, vm.content) {
+        if (!showPreview || previewItem != null) return@LaunchedEffect
+        val list = vm.content.filter { it.section == Section.LIVE }
+        if (list.isEmpty()) return@LaunchedEffect
+        val items = list.map { liveItem(vm, it) }
+        val last = if (PlaybackQueue.live) PlaybackQueue.items.getOrNull(PlaybackQueue.index)?.url else null
+        previewItem = items.firstOrNull { it.url == last } ?: items.first()
+    }
     val liveCols = if (!isWide) 2 else if (showPreview) 4 else 5
     val vodCols = if (isWide) 6 else 3
     val context = LocalContext.current

@@ -476,7 +476,7 @@ function buildPreview() {
   PV.el = el('div', { class: 'preview hidden' },
     el('div', { class: 'pv-info' }, PV.title, PV.epg, el('div', { class: 'pv-hint' }, 'Click to watch full screen')),
     el('div', { class: 'pv-box', title: 'Click to watch full screen', onclick: () => PV.item && openItem(PV.item.c, PV.item.list) }, PV.video, PV.msg));
-  PV.title.textContent = 'Point at a channel to preview it here.';
+  PV.title.textContent = 'Loading preview…';
   return PV.el;
 }
 
@@ -525,6 +525,14 @@ function schedulePreview(c, list) {
   clearTimeout(PV.timer);
   // Wait until the pointer settles so sweeping across tiles doesn't open a stream for each one.
   PV.timer = setTimeout(() => startPreview(liveUrl(c)), 700);
+}
+
+/** Start the preview by itself when a Live TV folder opens: last watched channel if here, else the first. */
+function autoPreview(items) {
+  if (S.section !== 'LIVE' || !items.length || !PV.el || PV.el.classList.contains('hidden') || PV.item) return;
+  const last = P.items[P.index] && P.items[P.index].content;
+  const c = (last && items.find((x) => x.id === last.id)) || items[0];
+  schedulePreview(c, items);
 }
 
 function startPreview(url) {
@@ -606,6 +614,7 @@ async function loadContent() {
     const items = favs.list(sec);
     main.replaceChildren(items.length ? grid(items, sec, (c) => openItem(c, items))
       : el('div', { class: 'empty' }, 'No favorites yet. Click the ☆ on any channel, movie or series (or right-click it) to add it here.'));
+    autoPreview(items);
     return;
   }
   let items;
@@ -617,6 +626,7 @@ async function loadContent() {
   if (!items.length) { main.replaceChildren(el('div', { class: 'empty' }, 'Nothing here yet')); return; }
   main.replaceChildren(grid(items, sec, (c) => openItem(c, items)));
   main.scrollTop = 0;
+  autoPreview(items);
 }
 
 function friendly(e) {
