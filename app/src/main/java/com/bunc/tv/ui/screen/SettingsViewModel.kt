@@ -32,7 +32,19 @@ class SettingsViewModel : ViewModel() {
     private var serverOrder: List<Category> = emptyList()
     private var key = "default"
 
-    init { load() }
+    /** Xtream subscription details (null for M3U or when the server doesn't say). */
+    var subscription by mutableStateOf<com.bunc.tv.data.model.Subscription?>(null)
+        private set
+    var subscriptionLoading by mutableStateOf(!repo.isM3u)
+        private set
+
+    init {
+        load()
+        if (!repo.isM3u) viewModelScope.launch {
+            subscription = repo.subscription(force = true)
+            subscriptionLoading = false
+        }
+    }
 
     fun selectSection(s: Section) {
         if (s == section) return

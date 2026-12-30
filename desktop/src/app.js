@@ -366,6 +366,50 @@ function toggleFav(c) {
   return added;
 }
 
+/* ================= Subscription expiry ================= */
+let subCache = null; // { until, sub }
+async function subscription(force) {
+  if (!S.account || S.account.type !== 'xtream') return null;
+  const now = Date.now();
+  if (!force && subCache && subCache.acc === S.account.id && subCache.until > now) return subCache.sub;
+  let ui;
+  try { ui = (await api(null)).user_info; } catch { return null; }
+  if (!ui) return null;
+  const num = (v) => { const n = Number(String(v ?? '').trim()); return v === null || v === undefined || String(v).trim() === '' || !Number.isFinite(n) ? null : n; };
+  let exp = num(ui.exp_date);
+  exp = exp && exp > 0 ? (exp < 1e10 ? exp * 1000 : exp) : null;
+  const sub = { status: ui.status || 'Unknown', expiresAt: exp, max: num(ui.max_connections), active: num(ui.active_cons), trial: num(ui.is_trial) === 1 };
+  subCache = { acc: S.account.id, until: now + 30 * 60e3, sub };
+  return sub;
+}
+const daysLeft = (sub) => (sub.expiresAt == null ? null : Math.floor((sub.expiresAt - Date.now()) / 86400000));
+const fmtDate = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`; };
+function expiryText(sub) {
+  const d = daysLeft(sub);
+  if (d === null) return 'Never (unlimited)';
+  const date = fmtDate(sub.expiresAt);
+  if (sub.expiresAt <= Date.now()) return `Expired on ${date}`;
+  return d === 0 ? `${date} (today)` : d === 1 ? `${date} (tomorrow)` : `${date} (in ${d} days)`;
+}
+/** Once a day per profile, if the list expires within the chosen days (Settings → Subscription). */
+async function checkExpiry() {
+  const warn = store.get('expiryWarnDays', 7);
+  if (!warn || !S.account) return;
+  const sub = await subscription();
+  if (!sub) return;
+  const d = daysLeft(sub);
+  if (d === null || d > warn) return;
+  const key = `expiryWarned.${S.account.id}`, today = new Date().toDateString();
+  if (store.get(key) === today) return;
+  store.set(key, today);
+  const date = fmtDate(sub.expiresAt);
+  const msg = sub.expiresAt <= Date.now() ? `Your list expired on ${date}.`
+    : d === 0 ? `Your list expires today (${date}).` : d === 1 ? `Your list expires tomorrow (${date}).` : `Your list expires in ${d} days, on ${date}.`;
+  banner.replaceChildren(el('span', {}, `⚠ ${msg} Contact your provider to renew it.`),
+    el('button', { class: 'btn gold small', onclick: () => banner.classList.add('hidden') }, 'OK'));
+  banner.classList.remove('hidden');
+}
+
 /* ================= Folder order ================= */
 const sortKey = (sec) => `sort.${S.account.id}.${sec}`;
 const orderKey = (sec) => `order.${S.account.id}.${sec}`;
@@ -576,6 +620,7 @@ function viewHome() {
   }
   search.addEventListener('input', debounce(() => { S.query = search.value; updatePreviewVisibility(); S.query.trim().length >= 2 ? renderSearch() : loadSection(); }, 250));
   show(header, el('div', { class: 'body' }, sidebar, main, buildPreview()));
+  checkExpiry();
   updatePreviewVisibility();
   if (S.query.trim().length >= 2) renderSearch(); else loadSection();
 }
@@ -743,6 +788,18 @@ async function viewSettings() {
   const body = el('div');
   const secChips = el('div', { class: 'chips' });
   const pvChips = el('div', { class: 'chips' });
+  const subBox = el('div', {}, isM3u() ? el('span', { class: 'muted' }, "M3U playlists don't report an expiry date.") : el('span', { class: 'muted' }, 'Checking…'));
+  if (!isM3u()) subscription(true).then((sub) => {
+    if (!sub) { subBox.replaceChildren(el('span', { class: 'muted' }, "The server didn't report subscription details.")); return; }
+    const d = daysLeft(sub); const warnColor = sub.expiresAt && (sub.expiresAt <= Date.now() || d <= 7);
+    subBox.replaceChildren(
+      el('div', { style: `font-size:17px;font-weight:700;color:${warnColor ? 'var(--orange, #ff8a3c)' : 'var(--text)'}` }, 'Expires: ' + expiryText(sub)),
+      el('div', { class: 'muted' }, [`Status: ${sub.status}${sub.trial ? ' (trial)' : ''}`, sub.max != null ? `Connections: ${sub.active ?? 0} of ${sub.max}` : null].filter(Boolean).join('   ·   ')));
+  });
+  const warnChips = el('div', { class: 'chips' });
+  const drawWarn = () => warnChips.replaceChildren(...[['Off', 0], ['1 day', 1], ['3 days', 3], ['7 days', 7], ['14 days', 14]].map(([l, d]) =>
+    el('button', { class: 'chip' + (store.get('expiryWarnDays', 7) === d ? ' on' : ''), onclick: () => { store.set('expiryWarnDays', d); drawWarn(); } }, l)));
+  drawWarn();
   const drawPv = () => pvChips.replaceChildren(
     el('button', { class: 'chip' + (previewOn() ? ' on' : ''), onclick: () => { store.set('preview', true); drawPv(); } }, 'On'),
     el('button', { class: 'chip' + (!previewOn() ? ' on' : ''), onclick: () => { store.set('preview', false); drawPv(); } }, 'Off'));
@@ -757,6 +814,8 @@ async function viewSettings() {
         const r = await window.bunc.checkUpdate();
         upd.textContent = r === 'dev' ? 'Updates work in the installed app.' : r === 'ok' ? '' : "Couldn't check for updates.";
       } }, 'Check for updates'), upd),
+    el('div', { class: 'section-title' }, 'Subscription'), subBox,
+    el('div', { class: 'muted', style: 'margin-top:8px' }, 'Remind me before the list expires'), warnChips,
     el('div', { class: 'section-title' }, 'Channel preview'),
     el('div', { class: 'muted' }, 'On Live TV, the channel under the mouse plays in a small window at the bottom right. Click to watch full screen.'),
     pvChips,

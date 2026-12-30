@@ -84,6 +84,7 @@ fun HomeScreen(
     // Channel preview (TV / large screens): highlighted channel plays in a small window.
     val showPreview = isWide && AppSettings.preview && vm.section == Section.LIVE
     val preview = rememberPreviewController()
+    com.bunc.tv.ui.component.ExpiryWarning()
     var previewItem by remember { mutableStateOf<PlaybackQueue.Item?>(null) }
     // New folder or preview switched off: stop the old channel until a new one is highlighted.
     LaunchedEffect(showPreview, vm.selectedCategory) {

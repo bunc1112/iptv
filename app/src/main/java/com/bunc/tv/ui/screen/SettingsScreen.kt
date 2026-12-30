@@ -71,6 +71,43 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 }
             }
             Spacer(Modifier.height(14.dp))
+            Text("Subscription", color = BuncTextDim, fontSize = 15.sp)
+            Spacer(Modifier.height(4.dp))
+            val sub = vm.subscription
+            when {
+                vm.subscriptionLoading -> Text("Checking…", color = BuncTextDim, fontSize = 14.sp)
+                sub == null -> Text(
+                    if (com.bunc.tv.data.ServiceLocator.repo.isM3u) "M3U playlists don't report an expiry date."
+                    else "The server didn't report subscription details.",
+                    color = BuncTextDim, fontSize = 14.sp
+                )
+                else -> {
+                    val soon = sub.daysLeft()?.let { it <= 7 } ?: false
+                    Text(
+                        "Expires: " + com.bunc.tv.ui.component.expiryText(sub),
+                        color = if (sub.expired || soon) BuncOrange else BuncText,
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold
+                    )
+                    val extra = buildList {
+                        add("Status: ${sub.status}" + if (sub.trial) " (trial)" else "")
+                        if (sub.maxConnections != null) add("Connections: ${sub.activeConnections ?: 0} of ${sub.maxConnections}")
+                    }
+                    Text(extra.joinToString("   ·   "), color = BuncTextDim, fontSize = 13.sp)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Remind me before the list expires", color = BuncTextDim, fontSize = 13.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val warn = com.bunc.tv.data.AppSettings.expiryWarnDays
+                for ((label, d) in listOf("Off" to 0, "1 day" to 1, "3 days" to 3, "7 days" to 7, "14 days" to 14)) {
+                    Chip(label, selected = warn == d) { com.bunc.tv.data.AppSettings.updateExpiryWarnDays(d) }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
             Text("Channel preview", color = BuncTextDim, fontSize = 15.sp)
             Text(
                 "On Live TV, the highlighted channel plays in a small window at the bottom right. Press OK to watch full screen.",

@@ -37,12 +37,36 @@ object Repository {
     // Many tiles ask for "now playing" at once; don't flood the provider.
     private val epgLimiter = Semaphore(6)
 
+    @Volatile private var subCache: Pair<Long, Subscription>? = null
+
+    /** Expiry date, status and connections of the current Xtream account (null for M3U / on error). */
+    suspend fun subscription(force: Boolean = false): Subscription? = withContext(Dispatchers.IO) {
+        val acc = account as? Account.Xtream ?: return@withContext null
+        val now = System.currentTimeMillis()
+        subCache?.let { (until, s) -> if (!force && until > now) return@withContext s }
+        val ui = runCatching { api?.login(acc.user, acc.pass)?.userInfo }.getOrNull() ?: return@withContext null
+        fun num(e: com.google.gson.JsonElement?): Long? = runCatching {
+            if (e == null || e.isJsonNull) null else e.asString.trim().takeIf { it.isNotEmpty() }?.toDouble()?.toLong()
+        }.getOrNull()
+        val exp = num(ui.expDate)?.takeIf { it > 0 }?.let { if (it < 10_000_000_000L) it * 1000 else it }
+        val sub = Subscription(
+            status = ui.status?.takeIf { it.isNotBlank() } ?: "Unknown",
+            expiresAt = exp,
+            maxConnections = num(ui.maxConnections)?.toInt(),
+            activeConnections = num(ui.activeCons)?.toInt(),
+            trial = num(ui.isTrial) == 1L
+        )
+        subCache = now + 30 * 60_000L to sub
+        sub
+    }
+
     /** EPG is available for Xtream accounts (M3U playlists carry no per-channel EPG API). */
     val hasEpg: Boolean get() = account is Account.Xtream
 
     val isM3u: Boolean get() = account is Account.M3u
 
     private fun clearCaches() {
+        subCache = null
         catCache.clear(); contentCache.clear(); episodeCache.clear()
         nowCache.clear(); fullEpgCache.clear()
     }

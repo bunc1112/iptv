@@ -13,8 +13,28 @@ data class XtreamAuth(
 data class UserInfo(
     @SerializedName("auth") val auth: Int?,
     @SerializedName("status") val status: String?,
-    @SerializedName("username") val username: String?
+    @SerializedName("username") val username: String?,
+    // Panels send these as numbers, strings or null, so read them loosely.
+    @SerializedName("exp_date") val expDate: JsonElement? = null,
+    @SerializedName("is_trial") val isTrial: JsonElement? = null,
+    @SerializedName("max_connections") val maxConnections: JsonElement? = null,
+    @SerializedName("active_cons") val activeCons: JsonElement? = null
 )
+
+/** Subscription details of an Xtream account. [expiresAt] is null when it never expires. */
+data class Subscription(
+    val status: String,
+    val expiresAt: Long?,
+    val maxConnections: Int?,
+    val activeConnections: Int?,
+    val trial: Boolean
+) {
+    /** Whole days left (0 = expires today), or null if it never expires. */
+    fun daysLeft(now: Long = System.currentTimeMillis()): Long? =
+        expiresAt?.let { (it - now).floorDiv(86_400_000L) }
+
+    val expired: Boolean get() = expiresAt != null && expiresAt <= System.currentTimeMillis()
+}
 
 data class ServerInfo(
     @SerializedName("url") val url: String?,
